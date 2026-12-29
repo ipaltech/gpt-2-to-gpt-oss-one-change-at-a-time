@@ -94,3 +94,20 @@ class CausalSelfAttention(nn.Module):
 
         return z
 
+# Step 5 - GPT2MLP
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class GPT2MLP(nn.Module):
+    def __init__(self, d_model, dropout=0.0):
+        super().__init__()
+
+        self.fc = nn.Linear(d_model, 4 * d_model)
+        self.proj = nn.Linear(4*d_model, d_model)
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x):
+        return self.drop(self.proj(F.gelu(self.fc(x), approximate="tanh")))
+
