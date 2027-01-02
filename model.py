@@ -111,3 +111,55 @@ class GPT2MLP(nn.Module):
     def forward(self, x):
         return self.drop(self.proj(F.gelu(self.fc(x), approximate="tanh")))
 
+# Step 6 - GPT2
+import torch
+import torch.nn as nn
+
+
+class GPT2Block(nn.Module):
+    def __init__(self, d_model, n_heads, dropout):
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(d_model)     
+        self.attn = CausalSelfAttention(d_model, n_heads, dropout) 
+        self.ln_2 = nn.LayerNorm(d_model)
+        self.mlp = GPT2MLP(d_model, dropout)
+        
+    def forward(self, x):
+        x = x + self.attn(self.ln_1(x))
+        x = x + self.mlp(self.ln_2(x)) 
+
+        return x
+
+class GPT2(nn.Module):
+    def __init__(self, vocab_size, d_model, n_layers, n_heads, block_size, dropout=0.1):
+        super().__init__()
+        self.wte = nn.Embedding(vocab_size, d_model)
+        self.wpe = nn.Embedding(block_size, d_model)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList([GPT2Block(d_model,n_heads,dropout) for _ in range(n_layers)])
+        self.ln_f = nn.LayerNorm(d_model)
+        self.block_size = block_size
+        self.head = nn.Linear(d_model, vocab_size, bias=False)
+        self.head.weight = self.wte.weight
+
+        self.apply(self._init_weights)
+
+    def _init_weights(self, module):
+        if isinstance(module, (nn.Linear, nn.Embedding)):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if isinstance(module, nn.Linear):
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
+
+
+    def forward(self, idx):
+        embs = self.drop(self.wte(idx) + self.wpe(torch.arange(idx.shape[1], device=idx.device)))
+
+        for block in self.blocks:
+            embs = block(embs)
+
+        embs = self.ln_f(embs)
+        logits = self.head(embs)
+
+        return logits
+
